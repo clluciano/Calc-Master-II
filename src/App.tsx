@@ -57,9 +57,58 @@ export default function App() {
   const [aiAdvice, setAiAdvice] = useState<string | null>(null);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
 
+  // Math News State
+  const [mathNews, setMathNews] = useState<{ title: string; content: string; url?: string }[] | null>(null);
+  const [isLoadingNews, setIsLoadingNews] = useState(false);
+
   useEffect(() => {
     getRandomProblem();
+    fetchMathNews();
   }, []);
+
+  const fetchMathNews = async () => {
+    setIsLoadingNews(true);
+    try {
+      const response = await ai.models.generateContent({
+        model: "gemini-2.0-flash",
+        contents: "Provide 3 short, interesting news items about recent breakthroughs or events in mathematics from the last few months. Format as a JSON array of objects with 'title', 'content', and 'url' (if available).",
+        config: {
+          tools: [{ googleSearch: {} }],
+          responseMimeType: "application/json",
+          responseSchema: {
+            type: "ARRAY",
+            items: {
+              type: "OBJECT",
+              properties: {
+                title: { type: "STRING" },
+                content: { type: "STRING" },
+                url: { type: "STRING" }
+              },
+              required: ["title", "content"]
+            }
+          }
+        }
+      });
+
+      const newsData = JSON.parse(response.text || "[]");
+      setMathNews(newsData);
+    } catch (error) {
+      console.error("Error fetching math news:", error);
+      // Fallback static news if API fails
+      setMathNews([
+        {
+          title: "Progress on the Riemann Hypothesis",
+          content: "Recent computational efforts have verified the hypothesis for trillions of zeros, providing further evidence for one of math's greatest unsolved mysteries."
+        },
+        {
+          title: "New 'Einstein' Tile Discovered",
+          content: "Mathematicians recently found a single shape that can tile a surface without ever repeating a pattern, solving a 50-year-old problem in geometry."
+        }
+      ]);
+    } finally {
+      setIsLoadingNews(false);
+    }
+  };
 
   const getRandomProblem = () => {
     const availableProblems = problems.filter(p => !history.includes(p.id));
@@ -270,6 +319,64 @@ export default function App() {
                 )}
               </AnimatePresence>
             </div>
+
+            {/* Math News Section */}
+            <section className="pt-24 pb-12 border-t border-[#1A1A1A]/5">
+              <div className="flex items-center justify-between mb-12">
+                <div className="flex items-center gap-3">
+                  <div className="w-8 h-8 bg-[#1A1A1A]/5 rounded-full flex items-center justify-center text-[#1A1A1A]">
+                    <Sparkles size={16} />
+                  </div>
+                  <h2 className="text-xs font-bold uppercase tracking-widest">Mathematics Dispatch</h2>
+                </div>
+                <button 
+                  onClick={fetchMathNews}
+                  disabled={isLoadingNews}
+                  className="text-[10px] font-bold uppercase tracking-widest text-[#1A1A1A]/40 hover:text-[#1A1A1A] transition-colors flex items-center gap-2"
+                >
+                  {isLoadingNews ? <Loader2 size={12} className="animate-spin" /> : <RefreshCw size={12} />}
+                  <span>Refresh News</span>
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-12">
+                {isLoadingNews && !mathNews ? (
+                  Array.from({ length: 2 }).map((_, i) => (
+                    <div key={i} className="space-y-4 animate-pulse">
+                      <div className="h-6 bg-[#1A1A1A]/5 w-3/4" />
+                      <div className="h-20 bg-[#1A1A1A]/5 w-full" />
+                    </div>
+                  ))
+                ) : (
+                  mathNews?.map((item, i) => (
+                    <motion.article 
+                      key={i}
+                      initial={{ opacity: 0, y: 10 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ delay: i * 0.1 }}
+                      className="group space-y-4"
+                    >
+                      <h3 className="text-xl font-serif leading-tight group-hover:underline decoration-[#1A1A1A]/20 underline-offset-4">
+                        {item.title}
+                      </h3>
+                      <p className="text-sm text-[#1A1A1A]/60 leading-relaxed">
+                        {item.content}
+                      </p>
+                      {item.url && (
+                        <a 
+                          href={item.url} 
+                          target="_blank" 
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-2 text-[10px] font-bold uppercase tracking-widest text-[#1A1A1A]/40 hover:text-[#1A1A1A] transition-colors"
+                        >
+                          Read More <ExternalLink size={10} />
+                        </a>
+                      )}
+                    </motion.article>
+                  ))
+                )}
+              </div>
+            </section>
           </motion.div>
         </AnimatePresence>
       </main>
